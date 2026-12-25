@@ -1,0 +1,6 @@
+# Godot generated/imported data
+.godot/
+.import/
+.export/
+build/
+*.translation

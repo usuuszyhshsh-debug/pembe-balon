@@ -1,0 +1,340 @@
+extends Node2D
+
+const TILE_SIZE := 32
+const GRID_WIDTH := 20
+const GRID_HEIGHT := 10
+const BOARD_TOP := 46
+const BOARD_BOTTOM := BOARD_TOP + GRID_HEIGHT * TILE_SIZE
+const VIEW_WIDTH := 640
+const VIEW_HEIGHT := 424
+
+var grid: Array = []
+var player_pos := Vector2i(1, 1)
+var current_level := 1
+var candy_total := 0
+var candies_collected := 0
+var game_state := "playing"
+var status_text := "Butun sekerleri topla ve cikisa ulas!"
+var move_cooldown := 0.0
+var gravity_timer := 0.0
+var transition_timer := 0.0
+var keyboard_direction := Vector2i.ZERO
+var touch_direction := Vector2i.ZERO
+
+func _ready() -> void:
+	_build_level()
+	queue_redraw()
+
+func _process(delta: float) -> void:
+	if game_state == "level_complete":
+		transition_timer -= delta
+		if transition_timer <= 0.0:
+			current_level += 1
+			_build_level()
+		queue_redraw()
+		return
+	if game_state != "playing":
+		queue_redraw()
+		return
+	move_cooldown = maxf(0.0, move_cooldown - delta)
+	gravity_timer += delta
+	var gravity_interval := maxf(0.24, 0.70 - float(current_level - 1) * 0.06)
+	if gravity_timer >= gravity_interval:
+		gravity_timer = 0.0
+		_update_rocks()
+	if move_cooldown <= 0.0:
+		var direction := keyboard_direction
+		if direction == Vector2i.ZERO:
+			direction = touch_direction
+		if direction != Vector2i.ZERO:
+			_try_move(direction)
+	queue_redraw()
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey:
+		var key_event := event as InputEventKey
+		if key_event.pressed and not key_event.echo:
+			if game_state == "game_over":
+				if key_event.keycode == KEY_R or key_event.keycode == KEY_ENTER or key_event.keycode == KEY_SPACE:
+					_restart_level()
+				return
+			var direction := _key_direction(key_event.keycode)
+			if direction != Vector2i.ZERO:
+				keyboard_direction = direction
+				if move_cooldown <= 0.0:
+					_try_move(direction)
+		elif not key_event.pressed:
+			var released_direction := _key_direction(key_event.keycode)
+			if released_direction == keyboard_direction:
+				keyboard_direction = Vector2i.ZERO
+	if event is InputEventScreenTouch:
+		var touch_event := event as InputEventScreenTouch
+		if touch_event.pressed:
+			if game_state == "game_over":
+				_restart_level()
+				return
+			var direction := _touch_direction(touch_event.position)
+			if direction != Vector2i.ZERO:
+				touch_direction = direction
+				if move_cooldown <= 0.0:
+					_try_move(direction)
+		else:
+			touch_direction = Vector2i.ZERO
+
+func _key_direction(keycode: Key) -> Vector2i:
+	match keycode:
+		KEY_A, KEY_LEFT:
+			return Vector2i.LEFT
+		KEY_D, KEY_RIGHT:
+			return Vector2i.RIGHT
+		KEY_W, KEY_UP:
+			return Vector2i.UP
+		KEY_S, KEY_DOWN:
+			return Vector2i.DOWN
+		_:
+			return Vector2i.ZERO
+
+func _touch_direction(point: Vector2) -> Vector2i:
+	if Rect2(80, 369, 40, 24).has_point(point):
+		return Vector2i.UP
+	if Rect2(38, 393, 40, 24).has_point(point):
+		return Vector2i.LEFT
+	if Rect2(80, 393, 40, 24).has_point(point):
+		return Vector2i.DOWN
+	if Rect2(122, 393, 40, 24).has_point(point):
+		return Vector2i.RIGHT
+	return Vector2i.ZERO
+
+func _build_level() -> void:
+	grid.clear()
+	for y in range(GRID_HEIGHT):
+		var row: Array = []
+		for x in range(GRID_WIDTH):
+			if x == 0 or y == 0 or x == GRID_WIDTH - 1 or y == GRID_HEIGHT - 1:
+				row.append("#")
+			else:
+				row.append("d")
+		grid.append(row)
+
+	_carve_rect(1, 1, 6, 3)
+	_carve_rect(6, 2, 8, 2)
+	_carve_rect(13, 1, 6, 3)
+	_carve_rect(2, 4, 5, 4)
+	_carve_rect(5, 6, 8, 2)
+	_carve_rect(12, 4, 7, 4)
+	_carve_rect(1, 7, 5, 2)
+	_carve_rect(15, 7, 4, 2)
+
+	player_pos = Vector2i(1, 1)
+	candies_collected = 0
+	game_state = "playing"
+	move_cooldown = 0.0
+	gravity_timer = 0.0
+	transition_timer = 0.0
+	keyboard_direction = Vector2i.ZERO
+	touch_direction = Vector2i.ZERO
+	status_text = "Butun sekerleri topla ve cikisa ulas!"
+
+	var candy_spots: Array[Vector2i] = [
+		Vector2i(5, 1), Vector2i(10, 3), Vector2i(17, 2),
+		Vector2i(4, 7), Vector2i(16, 7), Vector2i(8, 6), Vector2i(13, 2)
+	]
+	var rock_spots: Array[Vector2i] = [
+		Vector2i(4, 1), Vector2i(9, 2), Vector2i(14, 1),
+		Vector2i(5, 6), Vector2i(13, 5), Vector2i(17, 6),
+		Vector2i(7, 1), Vector2i(11, 6), Vector2i(15, 3)
+	]
+	candy_total = mini(4 + current_level, candy_spots.size())
+	for i in range(candy_total):
+		_set_tile(candy_spots[i], "c")
+	var rock_count := mini(3 + current_level, rock_spots.size())
+	for i in range(rock_count):
+		var rock_position: Vector2i = rock_spots[i]
+		if grid[rock_position.y][rock_position.x] == ".":
+			_set_tile(rock_position, "o")
+	_set_tile(Vector2i(18, 8), "e")
+	queue_redraw()
+
+func _carve_rect(start_x: int, start_y: int, width: int, height: int) -> void:
+	for y in range(start_y, start_y + height):
+		for x in range(start_x, start_x + width):
+			if x > 0 and x < GRID_WIDTH - 1 and y > 0 and y < GRID_HEIGHT - 1:
+				grid[y][x] = "."
+
+func _set_tile(position: Vector2i, value: String) -> void:
+	if _inside_grid(position):
+		grid[position.y][position.x] = value
+
+func _inside_grid(position: Vector2i) -> bool:
+	return position.x >= 0 and position.x < GRID_WIDTH and position.y >= 0 and position.y < GRID_HEIGHT
+
+func _try_move(direction: Vector2i) -> void:
+	if game_state != "playing":
+		return
+	var target := player_pos + direction
+	if not _inside_grid(target):
+		return
+	var tile: String = str(grid[target.y][target.x])
+	if tile == "#":
+		return
+	if tile == "o":
+		if direction.y != 0:
+			return
+		var beyond := target + direction
+		if not _inside_grid(beyond) or grid[beyond.y][beyond.x] != ".":
+			return
+		grid[target.y][target.x] = "."
+		grid[beyond.y][beyond.x] = "o"
+	elif tile == "d":
+		grid[target.y][target.x] = "."
+	elif tile == "c":
+		grid[target.y][target.x] = "."
+		candies_collected += 1
+		if candies_collected >= candy_total:
+			status_text = "Harika! Cikis artik acik."
+		else:
+			status_text = "Seker bulundu: %d / %d" % [candies_collected, candy_total]
+	elif tile == "e":
+		if candies_collected < candy_total:
+			status_text = "Cikis kilitli! Once sekerleri topla."
+			move_cooldown = 0.18
+			return
+		game_state = "level_complete"
+		transition_timer = 1.35
+		status_text = "Bolum tamamlandi!"
+		move_cooldown = 0.0
+		queue_redraw()
+		return
+	player_pos = target
+	move_cooldown = 0.14
+	queue_redraw()
+
+func _update_rocks() -> void:
+	for y in range(GRID_HEIGHT - 2, 0, -1):
+		for x in range(1, GRID_WIDTH - 1):
+			if grid[y][x] != "o":
+				continue
+			var below := Vector2i(x, y + 1)
+			if grid[below.y][below.x] != ".":
+				continue
+			if player_pos == below:
+				_lose()
+				return
+			grid[y][x] = "."
+			grid[below.y][below.x] = "o"
+
+func _lose() -> void:
+	game_state = "game_over"
+	status_text = "Balona tas degdi!"
+	keyboard_direction = Vector2i.ZERO
+	touch_direction = Vector2i.ZERO
+	queue_redraw()
+
+func _restart_level() -> void:
+	_build_level()
+
+func _draw() -> void:
+	draw_rect(Rect2(0, 0, VIEW_WIDTH, VIEW_HEIGHT), Color("#151323"))
+	draw_rect(Rect2(0, 0, VIEW_WIDTH, 42), Color("#24213a"))
+	draw_string(ThemeDB.fallback_font, Vector2(18, 28), "PEMBE BALON", HORIZONTAL_ALIGNMENT_LEFT, -1, 19, Color("#ffd8ec"))
+	draw_string(ThemeDB.fallback_font, Vector2(360, 27), "SEKER %d/%d    BOLUM %d" % [candies_collected, candy_total, current_level], HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("#f5e9b8"))
+	for y in range(GRID_HEIGHT):
+		for x in range(GRID_WIDTH):
+			_draw_tile(x, y, str(grid[y][x]))
+	_draw_balloon()
+	_draw_bottom_controls()
+	draw_string(ThemeDB.fallback_font, Vector2(180, 402), "WASD / OK TUSLARI", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#ded9ef"))
+	draw_string(ThemeDB.fallback_font, Vector2(470, 402), "KAYALARA DIKKAT!", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("#f4c7a7"))
+	if game_state == "game_over":
+		_draw_message("OYUN BITTI", "Tekrar baslamak icin R veya ekrana dokun.")
+	elif game_state == "level_complete":
+		_draw_message("BOLUM TAMAMLANDI!", "Yeni bolum hazirlaniyor...")
+
+func _draw_tile(x: int, y: int, tile: String) -> void:
+	var position := Vector2(x * TILE_SIZE, BOARD_TOP + y * TILE_SIZE)
+	var rect := Rect2(position, Vector2(TILE_SIZE, TILE_SIZE))
+	match tile:
+		"#":
+			draw_rect(rect, Color("#29283b"))
+			draw_rect(Rect2(position + Vector2(2, 2), Vector2(28, 5)), Color("#555269"))
+			draw_rect(Rect2(position + Vector2(3, 10), Vector2(24, 4)), Color("#3b394f"))
+			draw_rect(Rect2(position + Vector2(5, 23), Vector2(22, 5)), Color("#1c1b2a"))
+		"d":
+			draw_rect(rect, Color("#765039"))
+			draw_rect(Rect2(position + Vector2(3, 4), Vector2(7, 4)), Color("#a06d45"))
+			draw_rect(Rect2(position + Vector2(18, 9), Vector2(8, 5)), Color("#563a32"))
+			draw_rect(Rect2(position + Vector2(8, 22), Vector2(6, 4)), Color("#a6784b"))
+			draw_rect(Rect2(position + Vector2(24, 25), Vector2(4, 3)), Color("#4f382f"))
+		"o":
+			_draw_rock(position)
+		"c":
+			_draw_candy(position)
+		"e":
+			_draw_exit(position)
+		_:
+			draw_rect(rect, Color("#211f32"))
+
+func _draw_rock(position: Vector2) -> void:
+	var points := PackedVector2Array([
+		position + Vector2(6, 26), position + Vector2(4, 17),
+		position + Vector2(10, 7), position + Vector2(20, 4),
+		position + Vector2(28, 12), position + Vector2(27, 25),
+		position + Vector2(17, 29)
+	])
+	draw_colored_polygon(points, Color("#8e929e"))
+	draw_rect(Rect2(position + Vector2(10, 9), Vector2(9, 4)), Color("#c8c9cb"))
+	draw_rect(Rect2(position + Vector2(6, 17), Vector2(5, 5)), Color("#6d7180"))
+	draw_rect(Rect2(position + Vector2(20, 20), Vector2(5, 4)), Color("#626776"))
+
+func _draw_candy(position: Vector2) -> void:
+	var center := position + Vector2(16, 16)
+	draw_colored_polygon(PackedVector2Array([
+		center + Vector2(-13, -6), center + Vector2(-19, -11),
+		center + Vector2(-18, 1), center + Vector2(-13, 6)
+	]), Color("#ffe6a8"))
+	draw_colored_polygon(PackedVector2Array([
+		center + Vector2(13, -6), center + Vector2(19, -11),
+		center + Vector2(18, 1), center + Vector2(13, 6)
+	]), Color("#ffe6a8"))
+	draw_rect(Rect2(center - Vector2(13, 9), Vector2(26, 18)), Color("#ff6ba9"))
+	draw_rect(Rect2(center - Vector2(7, 6), Vector2(14, 12)), Color("#ffd0e3"))
+	draw_rect(Rect2(center - Vector2(4, 5), Vector2(4, 4)), Color("#ffffff"))
+
+func _draw_exit(position: Vector2) -> void:
+	var base := position + Vector2(5, 3)
+	var door_color := Color("#8b72a8") if candies_collected < candy_total else Color("#69c98b")
+	draw_rect(Rect2(base, Vector2(22, 28)), door_color)
+	draw_rect(Rect2(base + Vector2(4, 7), Vector2(14, 21)), Color("#29243d"))
+	draw_rect(Rect2(base + Vector2(7, 11), Vector2(8, 17)), Color("#514260"))
+	draw_circle(base + Vector2(17, 19), 2, Color("#ffe59a"))
+
+func _draw_balloon() -> void:
+	var center := Vector2(player_pos.x * TILE_SIZE + TILE_SIZE / 2, BOARD_TOP + player_pos.y * TILE_SIZE + TILE_SIZE / 2)
+	draw_line(center + Vector2(0, 10), center + Vector2(2, 21), Color("#ffe6f1"), 1.5)
+	draw_colored_polygon(PackedVector2Array([
+		center + Vector2(-3, 10), center + Vector2(3, 10), center + Vector2(0, 15)
+	]), Color("#f58ab9"))
+	draw_circle(center, 12, Color("#ff72b1"))
+	draw_circle(center + Vector2(-4, -5), 3, Color("#ffd6e8"))
+	draw_circle(center + Vector2(-3, 1), 1.5, Color("#48253c"))
+	draw_circle(center + Vector2(4, 1), 1.5, Color("#48253c"))
+	draw_line(center + Vector2(-3, 6), center + Vector2(3, 6), Color("#9c315e"), 1.2)
+
+func _draw_bottom_controls() -> void:
+	draw_rect(Rect2(0, BOARD_BOTTOM, VIEW_WIDTH, VIEW_HEIGHT - BOARD_BOTTOM), Color("#24213a"))
+	draw_rect(Rect2(0, BOARD_BOTTOM, VIEW_WIDTH, 2), Color("#615776"))
+	_draw_control_button(Rect2(80, 369, 40, 24), "^")
+	_draw_control_button(Rect2(38, 393, 40, 24), "<")
+	_draw_control_button(Rect2(80, 393, 40, 24), "v")
+	_draw_control_button(Rect2(122, 393, 40, 24), ">")
+
+func _draw_control_button(rect: Rect2, label: String) -> void:
+	draw_rect(rect, Color("#4a4563"))
+	draw_rect(Rect2(rect.position + Vector2(2, 2), rect.size - Vector2(4, 4)), Color("#706887"))
+	draw_string(ThemeDB.fallback_font, rect.position + Vector2(14, 18), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("#fff1fb"))
+
+func _draw_message(title: String, subtitle: String) -> void:
+	draw_rect(Rect2(70, 142, 500, 116), Color(0.08, 0.06, 0.14, 0.94))
+	draw_rect(Rect2(70, 142, 500, 116), Color("#e5b7d0"), false, 2.0)
+	draw_string(ThemeDB.fallback_font, Vector2(112, 190), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 27, Color("#ffd4e7"))
+	draw_string(ThemeDB.fallback_font, Vector2(112, 222), subtitle, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("#f4edf8"))
