@@ -11,6 +11,7 @@ const VIEW_HEIGHT := 424
 var grid: Array = []
 var candy_positions: Array[Vector2i] = []
 var rock_positions: Array[Vector2i] = []
+var rock_warning_timers: Dictionary = {}
 var player_pos := Vector2i(1, 1)
 var exit_pos := Vector2i(18, 8)
 var current_level := 1
@@ -48,6 +49,11 @@ func _process(delta: float) -> void:
 		queue_redraw()
 		return
 
+	if game_state != "playing":
+		queue_redraw()
+		return
+
+	_update_rock_warnings(delta)
 	if game_state != "playing":
 		queue_redraw()
 		return
@@ -131,6 +137,7 @@ func _build_level() -> void:
 	grid.clear()
 	candy_positions.clear()
 	rock_positions.clear()
+	rock_warning_timers.clear()
 	for y in range(GRID_HEIGHT):
 		var row: Array = []
 		for x in range(GRID_WIDTH):
@@ -200,7 +207,8 @@ func _build_level() -> void:
 			if p != player_pos and p != exit_pos and not candy_positions.has(p) and not rock_positions.has(p) and p.distance_to(player_pos) > 3.0:
 				rock_candidates.append(p)
 
-	var extra_rock_count := mini(4 + int(floor(float(current_level) / 2.0)), 12)
+	# Make later caves notably more crowded with loose rocks.
+	var extra_rock_count := mini(10 + current_level, 24)
 	for i in range(mini(extra_rock_count, rock_candidates.size())):
 		var index := rng.randi_range(0, rock_candidates.size() - 1)
 		rock_positions.append(rock_candidates[index])
@@ -268,6 +276,8 @@ func _try_move(direction: Vector2i) -> void:
 
 func _update_rocks() -> void:
 	# Rocks fall only into cells the player has already dug out.
+	# If the balloon is directly underneath, warn first instead of killing
+	# immediately. The player gets time to move out from under the rock.
 	for i in range(rock_positions.size() - 1, -1, -1):
 		var rock: Vector2i = rock_positions[i]
 		var below := rock + Vector2i.DOWN
@@ -275,10 +285,29 @@ func _update_rocks() -> void:
 			continue
 		if grid[below.y][below.x] != "." or rock_positions.has(below):
 			continue
+
 		if player_pos == below:
+			if not rock_warning_timers.has(rock):
+				rock_warning_timers[rock] = 1.8
+			continue
+
+		rock_warning_timers.erase(rock)
+		rock_positions[i] = below
+
+
+func _update_rock_warnings(delta: float) -> void:
+	# A rock gives the player 1.8 seconds to leave the tile below it.
+	for warning_position in rock_warning_timers.keys():
+		var rock: Vector2i = warning_position
+		if player_pos != rock + Vector2i.DOWN:
+			rock_warning_timers.erase(rock)
+			continue
+
+		var remaining := float(rock_warning_timers[rock]) - delta
+		if remaining <= 0.0:
 			_lose()
 			return
-		rock_positions[i] = below
+		rock_warning_timers[rock] = remaining
 
 
 
@@ -316,7 +345,18 @@ func _draw() -> void:
 	for candy in candy_positions:
 		_draw_candy(Vector2(candy.x * TILE_SIZE, BOARD_TOP + candy.y * TILE_SIZE))
 	for rock in rock_positions:
-		_draw_rock(Vector2(rock.x * TILE_SIZE, BOARD_TOP + rock.y * TILE_SIZE))
+		var rock_screen_position := Vector2(rock.x * TILE_SIZE, BOARD_TOP + rock.y * TILE_SIZE)
+		_draw_rock(rock_screen_position)
+		if rock_warning_timers.has(rock):
+			draw_string(
+				ThemeDB.fallback_font,
+				rock_screen_position + Vector2(12, 12),
+				"!",
+				HORIZONTAL_ALIGNMENT_LEFT,
+				-1,
+				18,
+				Color("#FFE36D")
+			)
 	_draw_exit(Vector2(exit_pos.x * TILE_SIZE, BOARD_TOP + exit_pos.y * TILE_SIZE))
 	_draw_balloon()
 	_draw_bottom_controls()
