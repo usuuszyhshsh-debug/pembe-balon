@@ -219,12 +219,7 @@ func _build_level() -> void:
 		# Keep each candy reachable even though its overhead rock blocks one cell.
 		candy_positions.append(candy_pos)
 		rock_positions.append(cover_rock)
-		var candy_accessible := _is_reachable_without_pushing(player_pos, candy_pos)
-		if candy_accessible:
-			for existing_candy in candy_positions:
-				if not _is_reachable_without_pushing(player_pos, existing_candy):
-					candy_accessible = false
-					break
+		var candy_accessible := _all_targets_reachable_without_pushing(player_pos)
 		if not candy_accessible:
 			candy_positions.erase(candy_pos)
 			rock_positions.erase(cover_rock)
@@ -261,12 +256,7 @@ func _build_level() -> void:
 		rock_candidates.remove_at(index)
 		rock_positions.append(candidate)
 
-		var all_targets_reachable := _is_reachable_without_pushing(player_pos, exit_pos)
-		if all_targets_reachable:
-			for candy_pos in candy_positions:
-				if not _is_reachable_without_pushing(player_pos, candy_pos):
-					all_targets_reachable = false
-					break
+		var all_targets_reachable := _all_targets_reachable_without_pushing(player_pos)
 		if all_targets_reachable:
 			placed_extra_rocks += 1
 		else:
@@ -276,8 +266,7 @@ func _build_level() -> void:
 	assert(rock_positions.size() >= candy_positions.size(), "Every candy must be covered by a rock.")
 	for candy_pos in candy_positions:
 		assert(rock_positions.has(candy_pos + Vector2i.UP), "A candy is missing its overhead rock.")
-		assert(_is_reachable_without_pushing(player_pos, candy_pos), "A candy is unreachable in this level.")
-	assert(_is_reachable_without_pushing(player_pos, exit_pos), "The exit is unreachable in this level.")
+	assert(_all_targets_reachable_without_pushing(player_pos), "A candy or the exit is unreachable in this level.")
 	status_text = "Her yer toprakla kapli! Kaz ve sekerleri bul."
 	queue_redraw()
 
@@ -307,7 +296,7 @@ func _make_safe_path() -> Array[Vector2i]:
 
 	return path
 
-func _is_reachable_without_pushing(start: Vector2i, target: Vector2i) -> bool:
+func _reachable_cells_without_pushing(start: Vector2i) -> Dictionary:
 	var frontier: Array[Vector2i] = [start]
 	var visited: Dictionary = {start: true}
 	var directions: Array[Vector2i] = [
@@ -319,9 +308,6 @@ func _is_reachable_without_pushing(start: Vector2i, target: Vector2i) -> bool:
 
 	while not frontier.is_empty():
 		var current: Vector2i = frontier.pop_front()
-		if current == target:
-			return true
-
 		for direction in directions:
 			var next := current + direction
 			if not _inside_grid(next):
@@ -335,7 +321,21 @@ func _is_reachable_without_pushing(start: Vector2i, target: Vector2i) -> bool:
 			visited[next] = true
 			frontier.append(next)
 
-	return false
+	return visited
+
+
+func _is_reachable_without_pushing(start: Vector2i, target: Vector2i) -> bool:
+	return _reachable_cells_without_pushing(start).has(target)
+
+
+func _all_targets_reachable_without_pushing(start: Vector2i) -> bool:
+	var reachable := _reachable_cells_without_pushing(start)
+	if not reachable.has(exit_pos):
+		return false
+	for candy_pos in candy_positions:
+		if not reachable.has(candy_pos):
+			return false
+	return true
 
 
 func _inside_grid(position: Vector2i) -> bool:
