@@ -205,7 +205,12 @@ func _build_level() -> void:
 		var candy_pos: Vector2i = candidates[index]
 		candidates.remove_at(index)
 		var cover_rock := candy_pos + Vector2i.UP
-		if rock_positions.has(cover_rock) or candy_positions.has(cover_rock):
+		if (
+			rock_positions.has(candy_pos)
+			or candy_positions.has(candy_pos)
+			or rock_positions.has(cover_rock)
+			or candy_positions.has(cover_rock)
+		):
 			continue
 		candy_positions.append(candy_pos)
 		rock_positions.append(cover_rock)
