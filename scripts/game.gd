@@ -239,7 +239,7 @@ func _carve_rect(start_x: int, start_y: int, width: int, height: int) -> void:
 
 
 func _set_tile(position: Vector2i, value: String) -> void:
-	if _inside_grid(position):
+	if position.x > 0 and position.x < GRID_WIDTH - 1 and position.y > 0 and position.y < GRID_HEIGHT - 1:
 		grid[position.y][position.x] = value
 
 
