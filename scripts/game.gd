@@ -61,7 +61,7 @@ func _process(delta: float) -> void:
 
 	move_cooldown = maxf(0.0, move_cooldown - delta)
 	gravity_timer += delta
-	var gravity_interval := maxf(0.22, 0.58 - float(current_level - 1) * 0.008)
+	var gravity_interval := maxf(0.16, 0.42 - float(current_level - 1) * 0.006)
 	if gravity_timer >= gravity_interval:
 		gravity_timer = 0.0
 		_update_rocks()
@@ -162,6 +162,9 @@ func _build_level() -> void:
 			player_pos = Vector2i(18, 8)
 			exit_pos = Vector2i(1, 1)
 
+	# The spawn tile is already occupied by the balloon, so it counts as dug.
+	grid[player_pos.y][player_pos.x] = "."
+
 	candies_collected = 0
 	game_state = "playing"
 	move_cooldown = 0.0
@@ -176,30 +179,30 @@ func _build_level() -> void:
 	safe_path = _make_safe_path()
 
 	var candidates: Array[Vector2i] = []
-	# Put candies one step beside the protected route. Their covering rocks
-	# must never occupy the route, spawn, exit, or another candy cell.
+	# Candies are deliberately placed at least two dug cells away from the
+	# protected route. This prevents collecting them with a simple one-step detour.
 	for y in range(2, GRID_HEIGHT - 1):
 		for x in range(1, GRID_WIDTH - 1):
 			var p := Vector2i(x, y)
 			var cover_rock := p + Vector2i.UP
-			var touches_route := (
-				safe_path.has(p + Vector2i.UP)
-				or safe_path.has(p + Vector2i.DOWN)
-				or safe_path.has(p + Vector2i.LEFT)
-				or safe_path.has(p + Vector2i.RIGHT)
-			)
+			var route_distance := 999
+			for route_cell in safe_path:
+				var distance := abs(p.x - route_cell.x) + abs(p.y - route_cell.y)
+				route_distance = mini(route_distance, distance)
 			if (
-				touches_route
+				route_distance >= 2
 				and not safe_path.has(p)
 				and not safe_path.has(cover_rock)
 				and p != player_pos
 				and p != exit_pos
 				and cover_rock != player_pos
 				and cover_rock != exit_pos
+				and p.distance_to(player_pos) > 3.0
+				and p.distance_to(exit_pos) > 2.0
 			):
 				candidates.append(p)
 
-	candy_total = mini(6 + int(floor(float(current_level - 1) / 2.0)), 12)
+	candy_total = mini(8 + int(floor(float(current_level - 1) / 2.0)), 15)
 	while candy_positions.size() < candy_total and not candidates.is_empty():
 		var index := rng.randi_range(0, candidates.size() - 1)
 		var candy_pos: Vector2i = candidates[index]
@@ -212,13 +215,24 @@ func _build_level() -> void:
 			or candy_positions.has(cover_rock)
 		):
 			continue
+
+		# Keep each candy reachable even though its overhead rock blocks one cell.
 		candy_positions.append(candy_pos)
 		rock_positions.append(cover_rock)
+		var candy_accessible := _is_reachable_without_pushing(player_pos, candy_pos)
+		if candy_accessible:
+			for existing_candy in candy_positions:
+				if not _is_reachable_without_pushing(player_pos, existing_candy):
+					candy_accessible = false
+					break
+		if not candy_accessible:
+			candy_positions.erase(candy_pos)
+			rock_positions.erase(cover_rock)
 
-	assert(candy_positions.size() == candy_total, "The level must contain all required candies.")
+	assert(candy_positions.size() == candy_total, "The level must contain all required reachable candies.")
 
-	# Add extra rocks for difficulty, but never place them on the guaranteed
-	# route or on a candy's access cell. This prevents randomly sealed levels.
+	# Add a much denser field of rocks. Each candidate is tested before it is
+	# kept, so the added difficulty can never seal off a candy or the exit.
 	var rock_candidates: Array[Vector2i] = []
 	for y in range(2, GRID_HEIGHT - 1):
 		for x in range(1, GRID_WIDTH - 1):
@@ -233,19 +247,32 @@ func _build_level() -> void:
 			):
 				rock_candidates.append(p)
 
-	# Do not place rocks above the guaranteed route; they could fall onto it
-	# after the player digs the floor and block the only intended passage.
+	# Never place a rock directly above the protected route.
 	for i in range(rock_candidates.size() - 1, -1, -1):
 		var candidate: Vector2i = rock_candidates[i]
 		if safe_path.has(candidate + Vector2i.DOWN):
 			rock_candidates.remove_at(i)
 
-	var extra_rock_count := mini(16 + current_level * 2, 36)
-	for i in range(mini(extra_rock_count, rock_candidates.size())):
+	var desired_extra_rocks := mini(26 + current_level * 2, 48)
+	var placed_extra_rocks := 0
+	while placed_extra_rocks < desired_extra_rocks and not rock_candidates.is_empty():
 		var index := rng.randi_range(0, rock_candidates.size() - 1)
-		rock_positions.append(rock_candidates[index])
+		var candidate: Vector2i = rock_candidates[index]
 		rock_candidates.remove_at(index)
+		rock_positions.append(candidate)
 
+		var all_targets_reachable := _is_reachable_without_pushing(player_pos, exit_pos)
+		if all_targets_reachable:
+			for candy_pos in candy_positions:
+				if not _is_reachable_without_pushing(player_pos, candy_pos):
+					all_targets_reachable = false
+					break
+		if all_targets_reachable:
+			placed_extra_rocks += 1
+		else:
+			rock_positions.erase(candidate)
+
+	assert(placed_extra_rocks >= 20, "The level did not generate enough extra rocks.")
 	assert(rock_positions.size() >= candy_positions.size(), "Every candy must be covered by a rock.")
 	for candy_pos in candy_positions:
 		assert(rock_positions.has(candy_pos + Vector2i.UP), "A candy is missing its overhead rock.")
@@ -335,7 +362,8 @@ func _try_move(direction: Vector2i) -> void:
 		for side in [left_side, right_side]:
 			if not _inside_grid(side):
 				return
-			if side != player_pos and (
+			# Both neighboring cells must already be dug and completely clear.
+			if (
 				grid[side.y][side.x] != "."
 				or rock_positions.has(side)
 				or candy_positions.has(side)
@@ -387,7 +415,7 @@ func _update_rocks() -> void:
 
 		if player_pos == below:
 			if not rock_warning_timers.has(rock):
-				rock_warning_timers[rock] = maxf(0.65, 1.25 - float(current_level) * 0.018)
+				rock_warning_timers[rock] = maxf(0.5, 0.95 - float(current_level - 1) * 0.01)
 			continue
 
 		rock_warning_timers.erase(rock)
