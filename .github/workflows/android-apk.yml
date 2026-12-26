@@ -52,12 +52,58 @@ jobs:
           godot --headless --editor --path . --quit
           godot --headless --path . --quit-after 5
 
+      - name: Test four representative levels and gameplay rules
+        run: godot --headless --path . --script res://scripts/level_generation_test.gd
+
       - name: Export Android APK
         run: |
           mkdir -p build
           godot --headless --path . --export-debug "Android" build/pembe-balon.apk
           test -s build/pembe-balon.apk
           unzip -t build/pembe-balon.apk
+      - name: Launch APK on Android 10 emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 29
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: |
+            APP_ID="com.usuuszyhshsh.pembebalon"
+            adb install -r build/pembe-balon.apk
+            adb shell am force-stop "$APP_ID"
+            adb shell monkey -p "$APP_ID" -c android.intent.category.LAUNCHER 1
+            for i in $(seq 1 25); do
+              PID="$(adb shell pidof "$APP_ID" | tr -d '\r')"
+              if [ -n "$PID" ]; then break; fi
+              sleep 1
+            done
+            if [ -z "$PID" ]; then
+              adb logcat -d -v time > build/android-emulator-logcat.txt
+              cat build/android-emulator-logcat.txt
+              exit 1
+            fi
+            adb shell dumpsys window > build/android-window-state.txt
+            grep -F "$APP_ID" build/android-window-state.txt
+            adb exec-out screencap -p > build/android-emulator-screen.png
+            test -s build/android-emulator-screen.png
+            adb logcat -d -v time > build/android-emulator-logcat.txt
+            if grep -E 'FATAL EXCEPTION|Fatal signal|SCRIPT ERROR|Parse Error' build/android-emulator-logcat.txt; then
+              exit 1
+            fi
+      - name: Upload Android launch diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Pembe-Balon-Android-Launch-Diagnostics
+          path: |
+            build/android-emulator-screen.png
+            build/android-emulator-logcat.txt
+            build/android-window-state.txt
+          if-no-files-found: ignore
+          retention-days: 14
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
