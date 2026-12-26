@@ -12,6 +12,7 @@ var grid: Array = []
 var candy_positions: Array[Vector2i] = []
 var rock_positions: Array[Vector2i] = []
 var rock_warning_timers: Dictionary = {}
+var safe_path: Array[Vector2i] = []
 var player_pos := Vector2i(1, 1)
 var exit_pos := Vector2i(18, 8)
 var current_level := 1
@@ -172,15 +173,30 @@ func _build_level() -> void:
 
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(current_level) * 7919 + 104729
+	safe_path = _make_safe_path(rng)
 
 	var candidates: Array[Vector2i] = []
-	# Candy cells must have a rock directly above them. Keep candy at least
-	# one row below the top wall so every candy can receive its cover rock.
+	# Put candies one step beside the protected route. Their covering rocks
+	# must never occupy the route, spawn, exit, or another candy cell.
 	for y in range(2, GRID_HEIGHT - 1):
 		for x in range(1, GRID_WIDTH - 1):
 			var p := Vector2i(x, y)
 			var cover_rock := p + Vector2i.UP
-			if p != player_pos and p != exit_pos and cover_rock != player_pos and cover_rock != exit_pos and p.distance_to(player_pos) > 2.0:
+			var touches_route := (
+				safe_path.has(p + Vector2i.UP)
+				or safe_path.has(p + Vector2i.DOWN)
+				or safe_path.has(p + Vector2i.LEFT)
+				or safe_path.has(p + Vector2i.RIGHT)
+			)
+			if (
+				touches_route
+				and not safe_path.has(p)
+				and not safe_path.has(cover_rock)
+				and p != player_pos
+				and p != exit_pos
+				and cover_rock != player_pos
+				and cover_rock != exit_pos
+			):
 				candidates.append(p)
 
 	candy_total = mini(5 + int(floor(float(current_level - 1) / 3.0)), 10)
@@ -190,24 +206,27 @@ func _build_level() -> void:
 		candy_positions.append(candy_pos)
 		var cover_rock := candy_pos + Vector2i.UP
 		rock_positions.append(cover_rock)
-		candidates.remove_at(index)
-		# Prevent another candy from being placed on a rock or directly below
-		# another candy's cover rock.
-		if candidates.has(cover_rock):
-			candidates.erase(cover_rock)
-		var cell_below := candy_pos + Vector2i.DOWN
-		if candidates.has(cell_below):
-			candidates.erase(cell_below)
+		candidates.erase(candy_pos)
+		# Reserve the rock cell and the candy's lower cell against overlap.
+		candidates.erase(cover_rock)
+		candidates.erase(candy_pos + Vector2i.DOWN)
 
-	# Add extra loose rocks as well as the rocks covering every candy.
+	# Add extra rocks for difficulty, but never place them on the guaranteed
+	# route or on a candy's access cell. This prevents randomly sealed levels.
 	var rock_candidates: Array[Vector2i] = []
 	for y in range(2, GRID_HEIGHT - 1):
 		for x in range(1, GRID_WIDTH - 1):
 			var p := Vector2i(x, y)
-			if p != player_pos and p != exit_pos and not candy_positions.has(p) and not rock_positions.has(p) and p.distance_to(player_pos) > 3.0:
+			if (
+				not safe_path.has(p)
+				and p != player_pos
+				and p != exit_pos
+				and not candy_positions.has(p)
+				and not rock_positions.has(p)
+				and p.distance_to(player_pos) > 3.0
+			):
 				rock_candidates.append(p)
 
-	# Make later caves notably more crowded with loose rocks.
 	var extra_rock_count := mini(10 + current_level, 24)
 	for i in range(mini(extra_rock_count, rock_candidates.size())):
 		var index := rng.randi_range(0, rock_candidates.size() - 1)
@@ -217,10 +236,67 @@ func _build_level() -> void:
 	assert(rock_positions.size() >= candy_positions.size(), "Every candy must be covered by a rock.")
 	for candy_pos in candy_positions:
 		assert(rock_positions.has(candy_pos + Vector2i.UP), "A candy is missing its overhead rock.")
-
+		assert(_is_reachable_without_pushing(player_pos, candy_pos), "A candy is unreachable in this level.")
+	assert(_is_reachable_without_pushing(player_pos, exit_pos), "The exit is unreachable in this level.")
 	status_text = "Her yer toprakla kapli! Kaz ve sekerleri bul."
 	queue_redraw()
 
+
+
+func _make_safe_path(rng: RandomNumberGenerator) -> Array[Vector2i]:
+	var path: Array[Vector2i] = [player_pos]
+	var cursor := player_pos
+	var horizontal_bias := 0.35 + float(current_level % 5) * 0.08
+
+	while cursor != exit_pos:
+		var can_move_x := cursor.x != exit_pos.x
+		var can_move_y := cursor.y != exit_pos.y
+		var move_x := false
+		if can_move_x and can_move_y:
+			move_x = rng.randf() < horizontal_bias
+		elif can_move_x:
+			move_x = true
+
+		if move_x:
+			cursor.x += 1 if exit_pos.x > cursor.x else -1
+		else:
+			cursor.y += 1 if exit_pos.y > cursor.y else -1
+
+		if not path.has(cursor):
+			path.append(cursor)
+
+	return path
+
+
+func _is_reachable_without_pushing(start: Vector2i, target: Vector2i) -> bool:
+	var frontier: Array[Vector2i] = [start]
+	var visited: Dictionary = {start: true}
+	var directions: Array[Vector2i] = [
+		Vector2i.UP,
+		Vector2i.DOWN,
+		Vector2i.LEFT,
+		Vector2i.RIGHT
+	]
+
+	while not frontier.is_empty():
+		var current: Vector2i = frontier.pop_front()
+		if current == target:
+			return true
+
+		for direction in directions:
+			var next := current + direction
+			if not _inside_grid(next):
+				continue
+			if grid[next.y][next.x] == "#":
+				continue
+			if rock_positions.has(next):
+				continue
+			if visited.has(next):
+				continue
+			visited[next] = true
+			frontier.append(next)
+
+	return false
 
 
 func _inside_grid(position: Vector2i) -> bool:
@@ -242,8 +318,12 @@ func _try_move(direction: Vector2i) -> void:
 		if direction.y != 0:
 			return
 		var beyond := target + direction
-		if not _inside_grid(beyond) or grid[beyond.y][beyond.x] != "." or rock_positions.has(beyond):
+		if not _inside_grid(beyond):
 			return
+		if grid[beyond.y][beyond.x] == "#" or rock_positions.has(beyond) or candy_positions.has(beyond) or beyond == exit_pos:
+			return
+		# The pushed rock breaks through soil and occupies that cell.
+		grid[beyond.y][beyond.x] = "."
 		rock_positions.erase(target)
 		rock_positions.append(beyond)
 
