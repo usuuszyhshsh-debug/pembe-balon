@@ -61,7 +61,7 @@ func _process(delta: float) -> void:
 
 	move_cooldown = maxf(0.0, move_cooldown - delta)
 	gravity_timer += delta
-	var gravity_interval := maxf(0.25, 0.72 - float(current_level - 1) * 0.012)
+	var gravity_interval := maxf(0.22, 0.58 - float(current_level - 1) * 0.008)
 	if gravity_timer >= gravity_interval:
 		gravity_timer = 0.0
 		_update_rocks()
@@ -199,7 +199,7 @@ func _build_level() -> void:
 			):
 				candidates.append(p)
 
-	candy_total = mini(5 + int(floor(float(current_level - 1) / 3.0)), 10)
+	candy_total = mini(6 + int(floor(float(current_level - 1) / 2.0)), 12)
 	while candy_positions.size() < candy_total and not candidates.is_empty():
 		var index := rng.randi_range(0, candidates.size() - 1)
 		var candy_pos: Vector2i = candidates[index]
@@ -240,7 +240,7 @@ func _build_level() -> void:
 		if safe_path.has(candidate + Vector2i.DOWN):
 			rock_candidates.remove_at(i)
 
-	var extra_rock_count := mini(10 + current_level, 24)
+	var extra_rock_count := mini(16 + current_level * 2, 36)
 	for i in range(mini(extra_rock_count, rock_candidates.size())):
 		var index := rng.randi_range(0, rock_candidates.size() - 1)
 		rock_positions.append(rock_candidates[index])
@@ -325,17 +325,24 @@ func _try_move(direction: Vector2i) -> void:
 	if grid[target.y][target.x] == "#":
 		return
 
-	# A rock blocks movement. It can only be pushed sideways into a dug tunnel.
+	# A rock can be pushed sideways only after BOTH horizontal side cells
+	# have been dug clear. Soil is never broken by the rock itself.
 	if rock_positions.has(target):
 		if direction.y != 0:
 			return
+		var left_side := target + Vector2i.LEFT
+		var right_side := target + Vector2i.RIGHT
+		for side in [left_side, right_side]:
+			if not _inside_grid(side):
+				return
+			if side != player_pos and (
+				grid[side.y][side.x] != "."
+				or rock_positions.has(side)
+				or candy_positions.has(side)
+				or side == exit_pos
+			):
+				return
 		var beyond := target + direction
-		if not _inside_grid(beyond):
-			return
-		if grid[beyond.y][beyond.x] == "#" or rock_positions.has(beyond) or candy_positions.has(beyond) or beyond == exit_pos:
-			return
-		# The pushed rock breaks through soil and occupies that cell.
-		grid[beyond.y][beyond.x] = "."
 		rock_positions.erase(target)
 		rock_positions.append(beyond)
 
@@ -380,7 +387,7 @@ func _update_rocks() -> void:
 
 		if player_pos == below:
 			if not rock_warning_timers.has(rock):
-				rock_warning_timers[rock] = 1.8
+				rock_warning_timers[rock] = maxf(0.65, 1.25 - float(current_level) * 0.018)
 			continue
 
 		rock_warning_timers.erase(rock)
@@ -388,7 +395,7 @@ func _update_rocks() -> void:
 
 
 func _update_rock_warnings(delta: float) -> void:
-	# A rock gives the player 1.8 seconds to leave the tile below it.
+	# The escape warning gets shorter as levels become harder.
 	for warning_position in rock_warning_timers.keys():
 		var rock: Vector2i = warning_position
 		if player_pos != rock + Vector2i.DOWN:
