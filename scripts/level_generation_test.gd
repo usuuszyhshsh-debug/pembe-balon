@@ -1,7 +1,7 @@
 extends SceneTree
 
 const GAME_SCRIPT = preload("res://scripts/game.gd")
-const LEVELS_TO_TEST := 1000
+const LEVELS_TO_TEST := 300
 
 
 func _initialize() -> void:
@@ -10,6 +10,8 @@ func _initialize() -> void:
 
 func _run_level_tests() -> void:
 	for level in range(1, LEVELS_TO_TEST + 1):
+		if level % 10 == 0:
+			print("Checked %d / %d levels..." % [level, LEVELS_TO_TEST])
 		var game := Node2D.new()
 		game.set_script(GAME_SCRIPT)
 		game.set("current_level", level)

@@ -297,7 +297,10 @@ func _make_safe_path() -> Array[Vector2i]:
 	return path
 
 func _reachable_cells_without_pushing(start: Vector2i) -> Dictionary:
+	# Use an indexed queue instead of pop_front(); removing the first array
+	# element shifts every remaining item and made large regression batches slow.
 	var frontier: Array[Vector2i] = [start]
+	var frontier_index := 0
 	var visited: Dictionary = {start: true}
 	var blocked_rocks: Dictionary = {}
 	for rock in rock_positions:
@@ -310,8 +313,9 @@ func _reachable_cells_without_pushing(start: Vector2i) -> Dictionary:
 		Vector2i.RIGHT
 	]
 
-	while not frontier.is_empty():
-		var current: Vector2i = frontier.pop_front()
+	while frontier_index < frontier.size():
+		var current: Vector2i = frontier[frontier_index]
+		frontier_index += 1
 		for direction in directions:
 			var next := current + direction
 			if not _inside_grid(next):
