@@ -22,6 +22,16 @@ func _run_level_tests() -> void:
 		var rocks: Array = game.get("rock_positions")
 		var path: Array = game.get("safe_path")
 		var candy_total: int = int(game.get("candy_total"))
+		var expected_candies := mini(6 + int(floor(float(level - 1) / 2.0)), 12)
+		var expected_extra_rocks := mini(16 + level * 2, 36)
+
+		if candy_total != expected_candies:
+			_fail(game, "Level %d difficulty scaling expected %d candies, got %d." % [level, expected_candies, candy_total])
+			return
+
+		if rocks.size() < candy_total + expected_extra_rocks:
+			_fail(game, "Level %d is missing its increased rock count." % level)
+			return
 
 		if candies.size() != candy_total:
 			_fail(game, "Level %d has %d candies; expected %d." % [level, candies.size(), candy_total])
@@ -62,7 +72,39 @@ func _run_level_tests() -> void:
 		root.remove_child(game)
 		game.free()
 
-	print("PASS: %d cave levels checked. All soil-filled, all candies reachable and covered, every exit reachable." % LEVELS_TO_TEST)
+	# Verify that a rock cannot break through un-dug soil, and that it moves
+	# only after both horizontal sides are clear.
+	var physics_game := Node2D.new()
+	physics_game.set_script(GAME_SCRIPT)
+	root.add_child(physics_game)
+	var physics_grid: Array = physics_game.get("grid")
+	for y in range(10):
+		for x in range(20):
+			physics_grid[y][x] = "#"
+	for x in range(1, 19):
+		physics_grid[5][x] = "."
+	physics_grid[5][4] = "d"
+	physics_grid[5][5] = "d"
+	physics_grid[5][6] = "d"
+	physics_game.set("player_pos", Vector2i(4, 5))
+	physics_game.set("exit_pos", Vector2i(18, 8))
+	var physics_rocks: Array[Vector2i] = [Vector2i(5, 5)]
+	var physics_candies: Array[Vector2i] = []
+	physics_game.set("rock_positions", physics_rocks)
+	physics_game.set("candy_positions", physics_candies)
+	physics_game.call("_try_move", Vector2i.RIGHT)
+	if not physics_rocks.has(Vector2i(5, 5)) or physics_game.get("player_pos") != Vector2i(4, 5):
+		_fail(physics_game, "A rock moved despite soil still blocking one side.")
+		return
+	physics_grid[5][6] = "."
+	physics_game.call("_try_move", Vector2i.RIGHT)
+	if not physics_rocks.has(Vector2i(6, 5)) or physics_game.get("player_pos") != Vector2i(5, 5):
+		_fail(physics_game, "A rock did not move after both sides were cleared.")
+		return
+	root.remove_child(physics_game)
+	physics_game.free()
+
+	print("PASS: %d levels checked. Difficulty scaling, rock density, candy access and two-side rock pushing verified." % LEVELS_TO_TEST)
 	quit(0)
 
 
