@@ -299,6 +299,10 @@ func _make_safe_path() -> Array[Vector2i]:
 func _reachable_cells_without_pushing(start: Vector2i) -> Dictionary:
 	var frontier: Array[Vector2i] = [start]
 	var visited: Dictionary = {start: true}
+	var blocked_rocks: Dictionary = {}
+	for rock in rock_positions:
+		blocked_rocks[rock] = true
+
 	var directions: Array[Vector2i] = [
 		Vector2i.UP,
 		Vector2i.DOWN,
@@ -314,7 +318,7 @@ func _reachable_cells_without_pushing(start: Vector2i) -> Dictionary:
 				continue
 			if grid[next.y][next.x] == "#":
 				continue
-			if rock_positions.has(next):
+			if blocked_rocks.has(next):
 				continue
 			if visited.has(next):
 				continue
