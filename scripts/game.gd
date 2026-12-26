@@ -129,8 +129,19 @@ func _build_level() -> void:
 				row.append("d")
 		grid.append(row)
 
-	player_pos = Vector2i(1, 1)
-	exit_pos = Vector2i(18, 8)
+	match (current_level - 1) % 4:
+		0:
+			player_pos = Vector2i(1, 1)
+			exit_pos = Vector2i(18, 8)
+		1:
+			player_pos = Vector2i(18, 1)
+			exit_pos = Vector2i(1, 8)
+		2:
+			player_pos = Vector2i(1, 8)
+			exit_pos = Vector2i(18, 1)
+		_:
+			player_pos = Vector2i(18, 8)
+			exit_pos = Vector2i(1, 1)
 	candies_collected = 0
 	game_state = "playing"
 	move_cooldown = 0.0
@@ -144,7 +155,13 @@ func _build_level() -> void:
 	rng.seed = int(current_level) * 7919 + 104729
 
 	# Clear only a tiny entrance and a winding route. Most of the cave stays earthy.
-	_carve_rect(player_pos.x, player_pos.y, 2, 2)
+	var entrance_x := player_pos.x
+	var entrance_y := player_pos.y
+	if entrance_x > int(GRID_WIDTH / 2):
+		entrance_x -= 1
+	if entrance_y > int(GRID_HEIGHT / 2):
+		entrance_y -= 1
+	_carve_rect(entrance_x, entrance_y, 2, 2)
 	_carve_route(rng)
 	_carve_side_chambers(rng)
 
@@ -198,28 +215,28 @@ func _carve_route(rng: RandomNumberGenerator) -> void:
 	var horizontal_bias := 0.25 + float(style) * 0.10
 
 	while cursor != exit_pos:
-		var move_right := false
-		if cursor.x >= exit_pos.x:
-			move_right = false
-		elif cursor.y >= exit_pos.y:
-			move_right = true
-		else:
-			move_right = rng.randf() < horizontal_bias
+		var can_move_x := cursor.x != exit_pos.x
+		var can_move_y := cursor.y != exit_pos.y
+		var move_x := false
 
-		if move_right:
-			cursor.x += 1
+		if can_move_x and can_move_y:
+			move_x = rng.randf() < horizontal_bias
+		elif can_move_x:
+			move_x = true
+
+		if move_x:
+			cursor.x += 1 if exit_pos.x > cursor.x else -1
 		else:
-			cursor.y += 1
+			cursor.y += 1 if exit_pos.y > cursor.y else -1
 
 		_set_tile(cursor, ".")
-		# Different levels have different corridor widths.
+		# Different levels have different corridor shapes and widths.
 		if style == 1 or style == 4:
 			if rng.randf() < 0.48:
 				_set_tile(cursor + Vector2i(0, 1), ".")
 		elif style == 2 or style == 5:
 			if rng.randf() < 0.38:
 				_set_tile(cursor + Vector2i(1, 0), ".")
-
 
 func _carve_side_chambers(rng: RandomNumberGenerator) -> void:
 	var chamber_count := 2 + (current_level % 4)
