@@ -181,8 +181,16 @@ func _build_level() -> void:
 		var index := rng.randi_range(0, candidates.size() - 1)
 		var candy_pos: Vector2i = candidates[index]
 		candy_positions.append(candy_pos)
-		rock_positions.append(candy_pos + Vector2i.UP)
+		var cover_rock := candy_pos + Vector2i.UP
+		rock_positions.append(cover_rock)
 		candidates.remove_at(index)
+		# Prevent another candy from being placed on a rock or directly below
+		# another candy's cover rock.
+		if candidates.has(cover_rock):
+			candidates.erase(cover_rock)
+		var cell_below := candy_pos + Vector2i.DOWN
+		if candidates.has(cell_below):
+			candidates.erase(cell_below)
 
 	# Add extra loose rocks as well as the rocks covering every candy.
 	var rock_candidates: Array[Vector2i] = []
