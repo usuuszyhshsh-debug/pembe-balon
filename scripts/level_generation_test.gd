@@ -40,7 +40,7 @@ func _run_level_tests() -> void:
 		if absf(gravity_interval - 0.16) > 0.0001:
 			_fail(game, "Level %d has an incorrect rock-fall interval: %f." % [level, gravity_interval])
 			return
-		if absf(warning_duration - 0.5) > 0.0001:
+		if absf(warning_duration - 1.8) > 0.0001:
 			_fail(game, "Level %d has a changing rock warning duration: %f." % [level, warning_duration])
 			return
 
