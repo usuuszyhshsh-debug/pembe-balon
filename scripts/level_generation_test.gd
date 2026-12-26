@@ -65,12 +65,8 @@ func _run_level_tests() -> void:
 				_fail(game, "Level %d candy at %s is too close to the easy route." % [level, str(candy)])
 				return
 
-			if not bool(game.call("_is_reachable_without_pushing", player, candy)):
-				_fail(game, "Level %d candy at %s is unreachable." % [level, str(candy)])
-				return
-
-		if not bool(game.call("_is_reachable_without_pushing", player, exit_position)):
-			_fail(game, "Level %d exit is unreachable." % level)
+		if not bool(game.call("_all_targets_reachable_without_pushing", player)):
+			_fail(game, "Level %d has an unreachable candy or exit." % level)
 			return
 
 		var seen_rocks: Dictionary = {}
