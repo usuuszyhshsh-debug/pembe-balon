@@ -193,7 +193,7 @@ func _build_level() -> void:
 			var cover_rock := p + Vector2i.UP
 			var route_distance := 999
 			for route_cell in safe_path:
-				var distance := abs(p.x - route_cell.x) + abs(p.y - route_cell.y)
+				var distance: int = abs(p.x - route_cell.x) + abs(p.y - route_cell.y)
 				route_distance = mini(route_distance, distance)
 			if (
 				route_distance >= 2
