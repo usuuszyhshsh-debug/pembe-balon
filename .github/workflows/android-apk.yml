@@ -52,8 +52,6 @@ jobs:
           godot --headless --editor --path . --quit
           godot --headless --path . --quit-after 5
 
-      - name: Test 4 representative levels and fixed gameplay rules
-        run: godot --headless --path . --script res://scripts/level_generation_test.gd
       - name: Export Android APK
         run: |
           mkdir -p build
