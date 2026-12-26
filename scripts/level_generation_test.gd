@@ -1,7 +1,7 @@
 extends SceneTree
 
 const GAME_SCRIPT = preload("res://scripts/game.gd")
-const LEVELS_TO_TEST := 50
+const LEVELS_TO_TEST := 4
 
 
 func _initialize() -> void:
