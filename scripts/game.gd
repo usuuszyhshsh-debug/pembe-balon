@@ -12,7 +12,7 @@ const VIEW_HEIGHT := 424
 const LEVEL_CANDY_COUNT := 15
 const LEVEL_EXTRA_ROCK_COUNT := 28
 const ROCK_GRAVITY_INTERVAL := 0.16
-const ROCK_WARNING_SECONDS := 0.5
+const ROCK_WARNING_SECONDS := 1.8
 
 var grid: Array = []
 var candy_positions: Array[Vector2i] = []
