@@ -1,25 +1,21 @@
 # Pembe Balon
 
-Pembe Balon, eski kaya ve hazine toplama oyunlarından esinlenen özgün bir 2D mağara bulmacasıdır. Godot 4.8 ile geliştirilmektedir.
+Pembe Balon, eski kaya ve hazine toplama oyunlarından esinlenen özgün bir 2D mağara kazma oyunudur. Godot 4.8 ile geliştirilmektedir.
 
-## İlk oynanabilir sürüm
-- Pembe balonu WASD veya yön tuşlarıyla hareket ettir.
-- Telefonda ekrandaki yön tuşlarını kullan.
-- Toprağı kazarak ilerle.
-- Düşen kayalardan kaçın; yatayda önündeki boşluğa itebilirsin.
-- Tüm şekerleri topla ve çıkış kapısına ulaş.
-- Her bölümde taşlar daha hızlı düşer ve daha fazla şeker gerekir.
+## Oynanış
+- Her bölümün mağarası büyük ölçüde kazılabilir toprakla kaplıdır.
+- Pembe balon ilerlerken toprağı kazar.
+- Toprak altındaki pembe şekerleri bulup toplar.
+- Oyuncu toprağın altını kazdığında kayalar boşluğa düşer.
+- Kaya balona değerse bölüm yeniden başlar.
+- Bütün şekerler toplanınca çıkış kapısı açılır.
+- Kapıya ulaşınca sonraki bölüme geçilir.
 
-## Geliştirme
-- Motor: Godot 4.8 stable
-- Dil: GDScript
-- Hedef: Android APK
-- Android mimarisi: arm64-v8a
-- İnternet izni: Gerekmiyor
-
-Main dalına her gönderimde veya Actions sekmesinden elle başlatıldığında GitHub Actions Android APK üretmeyi dener. Başarılı derlemede APK, Actions artifact olarak eklenir ve herkese açık bir deneme sürümü olarak GitHub Releases bölümüne yüklenir.
-
-Bu ilk APK debug imzalı test sürümüdür; Google Play yayını için hazırlanmış imzalı mağaza paketi değildir.
+## Bölümler
+- Her bölüm, bölüm numarasından üretilen farklı bir mağara düzenine sahiptir.
+- Tünel yönleri, yan odalar, şekerlerin ve kayaların konumları bölümden bölüme değişir.
+- Bölüm sayısında sabit bir üst sınır yoktur; yeni mağaralar bölüm numarasıyla yeniden üretilir.
+- İlerleyen bölümlerde şeker sayısı ve kaya hızı artar.
 
 ## Kontroller
 | Eylem | Kontrol |
@@ -30,4 +26,13 @@ Bu ilk APK debug imzalı test sürümüdür; Google Play yayını için hazırla
 | Sağ | D / Sağ ok / ekrandaki sağ tuşu |
 | Yeniden başlat | Oyun bitince R veya ekrana dokun |
 
-Bu depo ilk oynanabilir prototipi içerir. Gerçek telefonda açılış ve dokunmatik testleri yapılmadan test edildi olarak işaretlenmez.
+## Teknik
+- Motor: Godot 4.8 stable
+- Dil: GDScript
+- Hedef: Android APK
+- Android mimarisi: arm64-v8a
+- İnternet izni: Gerekmiyor
+
+main dalına her gönderimde GitHub Actions Android APK derlemesini başlatır. Başarılı derlemede APK, Actions artifact olarak eklenir ve herkese açık test sürümü olarak GitHub Releases bölümüne yüklenir.
+
+Bu sürüm debug imzalı test APK'sıdır. Gerçek telefonda oynanış testi yapılmadan mağaza sürümü olarak kabul edilmemelidir.
