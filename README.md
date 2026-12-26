@@ -1,21 +1,20 @@
 # Pembe Balon
 
-Pembe Balon, eski kaya ve hazine toplama oyunlarından esinlenen özgün bir 2D mağara kazma oyunudur. Godot 4.8 ile geliştirilmektedir.
+Godot 4.8 ile geliştirilen, kazılabilir mağarada geçen özgün 2D Android oyunudur.
 
 ## Oynanış
-- Her bölümün mağarası büyük ölçüde kazılabilir toprakla kaplıdır.
-- Pembe balon ilerlerken toprağı kazar.
-- Toprak altındaki pembe şekerleri bulup toplar.
-- Oyuncu toprağın altını kazdığında kayalar boşluğa düşer.
+- Her bölümün oynanabilir iç alanındaki bütün kareler başlangıçta kazılabilir toprakla kaplıdır; önceden açılmış tünel veya boş oda yoktur.
+- Pembe balon hareket ettiği karedeki toprağı kazarak ilerler.
+- Şekerler, kayalar ve çıkış kapısı toprağın üzerinde görünen nesneler olarak yerleştirilir; bunlar toprağın altında boşluk oluşturmaz.
+- Kayalar, oyuncunun kazıp boşalttığı hücrelere düşer.
 - Kaya balona değerse bölüm yeniden başlar.
-- Bütün şekerler toplanınca çıkış kapısı açılır.
-- Kapıya ulaşınca sonraki bölüme geçilir.
+- Bütün şekerler toplandığında çıkışa girilebilir.
 
 ## Bölümler
-- Her bölüm, bölüm numarasından üretilen farklı bir mağara düzenine sahiptir.
-- Tünel yönleri, yan odalar, şekerlerin ve kayaların konumları bölümden bölüme değişir.
-- Bölüm sayısında sabit bir üst sınır yoktur; yeni mağaralar bölüm numarasıyla yeniden üretilir.
-- İlerleyen bölümlerde şeker sayısı ve kaya hızı artar.
+- Her bölümde bütün oynanabilir alan yeniden toprakla doldurulur.
+- Başlangıç ve çıkış noktaları dört farklı köşe arasında değişir.
+- Şeker ve kaya konumları bölüm numarasına göre farklı oluşturulur.
+- Bölüm sayısı sınırlı değildir; sonraki bölümler farklı yerleşimlerle üretilir.
 
 ## Kontroller
 | Eylem | Kontrol |
@@ -30,9 +29,7 @@ Pembe Balon, eski kaya ve hazine toplama oyunlarından esinlenen özgün bir 2D 
 - Motor: Godot 4.8 stable
 - Dil: GDScript
 - Hedef: Android APK
-- Android mimarisi: arm64-v8a
-- İnternet izni: Gerekmiyor
+- Mimari: arm64-v8a
+- İnternet bağlantısı: Gerekmiyor
 
-main dalına her gönderimde GitHub Actions Android APK derlemesini başlatır. Başarılı derlemede APK, Actions artifact olarak eklenir ve herkese açık test sürümü olarak GitHub Releases bölümüne yüklenir.
-
-Bu sürüm debug imzalı test APK'sıdır. Gerçek telefonda oynanış testi yapılmadan mağaza sürümü olarak kabul edilmemelidir.
+main dalına gönderilen değişiklikler GitHub Actions ile Android APK olarak derlenir ve başarılı olduğunda herkese açık GitHub Releases sürümüne yüklenir. APK debug imzalı test sürümüdür; gerçek telefonda oynanış testi gerekir.
