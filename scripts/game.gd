@@ -10,20 +10,23 @@ const VIEW_HEIGHT := 424
 
 var grid: Array = []
 var player_pos := Vector2i(1, 1)
+var exit_pos := Vector2i(18, 8)
 var current_level := 1
 var candy_total := 0
 var candies_collected := 0
 var game_state := "playing"
-var status_text := "Butun sekerleri topla ve cikisa ulas!"
+var status_text := "Butun sekerleri kazip topla!"
 var move_cooldown := 0.0
 var gravity_timer := 0.0
 var transition_timer := 0.0
 var keyboard_direction := Vector2i.ZERO
 var touch_direction := Vector2i.ZERO
 
+
 func _ready() -> void:
 	_build_level()
 	queue_redraw()
+
 
 func _process(delta: float) -> void:
 	if game_state == "level_complete":
@@ -33,22 +36,27 @@ func _process(delta: float) -> void:
 			_build_level()
 		queue_redraw()
 		return
+
 	if game_state != "playing":
 		queue_redraw()
 		return
+
 	move_cooldown = maxf(0.0, move_cooldown - delta)
 	gravity_timer += delta
-	var gravity_interval := maxf(0.24, 0.70 - float(current_level - 1) * 0.06)
+	var gravity_interval := maxf(0.25, 0.72 - float(current_level - 1) * 0.012)
 	if gravity_timer >= gravity_interval:
 		gravity_timer = 0.0
 		_update_rocks()
+
 	if move_cooldown <= 0.0:
 		var direction := keyboard_direction
 		if direction == Vector2i.ZERO:
 			direction = touch_direction
 		if direction != Vector2i.ZERO:
 			_try_move(direction)
+
 	queue_redraw()
+
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey:
@@ -67,6 +75,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			var released_direction := _key_direction(key_event.keycode)
 			if released_direction == keyboard_direction:
 				keyboard_direction = Vector2i.ZERO
+
 	if event is InputEventScreenTouch:
 		var touch_event := event as InputEventScreenTouch
 		if touch_event.pressed:
@@ -81,6 +90,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		else:
 			touch_direction = Vector2i.ZERO
 
+
 func _key_direction(keycode: Key) -> Vector2i:
 	match keycode:
 		KEY_A, KEY_LEFT:
@@ -94,6 +104,7 @@ func _key_direction(keycode: Key) -> Vector2i:
 		_:
 			return Vector2i.ZERO
 
+
 func _touch_direction(point: Vector2) -> Vector2i:
 	if Rect2(80, 369, 40, 24).has_point(point):
 		return Vector2i.UP
@@ -105,7 +116,9 @@ func _touch_direction(point: Vector2) -> Vector2i:
 		return Vector2i.RIGHT
 	return Vector2i.ZERO
 
+
 func _build_level() -> void:
+	# Every new cave begins packed with diggable earth.
 	grid.clear()
 	for y in range(GRID_HEIGHT):
 		var row: Array = []
@@ -116,16 +129,8 @@ func _build_level() -> void:
 				row.append("d")
 		grid.append(row)
 
-	_carve_rect(1, 1, 6, 3)
-	_carve_rect(6, 2, 8, 2)
-	_carve_rect(13, 1, 6, 3)
-	_carve_rect(2, 4, 5, 4)
-	_carve_rect(5, 6, 8, 2)
-	_carve_rect(12, 4, 7, 4)
-	_carve_rect(1, 7, 5, 2)
-	_carve_rect(15, 7, 4, 2)
-
 	player_pos = Vector2i(1, 1)
+	exit_pos = Vector2i(18, 8)
 	candies_collected = 0
 	game_state = "playing"
 	move_cooldown = 0.0
@@ -133,27 +138,98 @@ func _build_level() -> void:
 	transition_timer = 0.0
 	keyboard_direction = Vector2i.ZERO
 	touch_direction = Vector2i.ZERO
-	status_text = "Butun sekerleri topla ve cikisa ulas!"
 
-	var candy_spots: Array[Vector2i] = [
-		Vector2i(5, 1), Vector2i(10, 3), Vector2i(17, 2),
-		Vector2i(4, 7), Vector2i(16, 7), Vector2i(8, 6), Vector2i(13, 2)
-	]
-	var rock_spots: Array[Vector2i] = [
-		Vector2i(4, 1), Vector2i(9, 2), Vector2i(14, 1),
-		Vector2i(5, 6), Vector2i(13, 5), Vector2i(17, 6),
-		Vector2i(7, 1), Vector2i(11, 6), Vector2i(15, 3)
-	]
-	candy_total = mini(4 + current_level, candy_spots.size())
-	for i in range(candy_total):
-		_set_tile(candy_spots[i], "c")
-	var rock_count := mini(3 + current_level, rock_spots.size())
-	for i in range(rock_count):
-		var rock_position: Vector2i = rock_spots[i]
-		if grid[rock_position.y][rock_position.x] == ".":
-			_set_tile(rock_position, "o")
-	_set_tile(Vector2i(18, 8), "e")
+	var rng := RandomNumberGenerator.new()
+	# A different deterministic layout for every level, including after level 20.
+	rng.seed = int(current_level) * 7919 + 104729
+
+	# Clear only a tiny entrance and a winding route. Most of the cave stays earthy.
+	_carve_rect(player_pos.x, player_pos.y, 2, 2)
+	_carve_route(rng)
+	_carve_side_chambers(rng)
+
+	# Place candies inside un-dug earth so the balloon must dig to collect them.
+	var candy_candidates: Array[Vector2i] = []
+	for y in range(1, GRID_HEIGHT - 1):
+		for x in range(1, GRID_WIDTH - 1):
+			var candidate := Vector2i(x, y)
+			if grid[y][x] == "d" and candidate.distance_to(player_pos) > 4.0 and candidate.distance_to(exit_pos) > 1.0:
+				candy_candidates.append(candidate)
+
+	candy_total = mini(5 + int(floor(float(current_level - 1) / 3.0)), 10)
+	for i in range(mini(candy_total, candy_candidates.size())):
+		var candy_index := rng.randi_range(0, candy_candidates.size() - 1)
+		var candy_pos: Vector2i = candy_candidates[candy_index]
+		candy_candidates.remove_at(candy_index)
+		_set_tile(candy_pos, "c")
+
+	# Put rocks just above open tunnel cells, ready to fall when the floor is dug away.
+	var rock_candidates: Array[Vector2i] = []
+	for y in range(1, GRID_HEIGHT - 2):
+		for x in range(2, GRID_WIDTH - 2):
+			var candidate := Vector2i(x, y)
+			if grid[y][x] == "d" and grid[y + 1][x] == "." and candidate.distance_to(player_pos) > 3.0 and candidate.distance_to(exit_pos) > 1.0:
+				rock_candidates.append(candidate)
+
+	var rock_count := mini(4 + int(floor(float(current_level) / 2.0)), 12)
+	while rock_candidates.size() < rock_count:
+		var shaft_x := rng.randi_range(2, GRID_WIDTH - 3)
+		var shaft_y := rng.randi_range(2, GRID_HEIGHT - 3)
+		if grid[shaft_y][shaft_x] == "d" and grid[shaft_y + 1][shaft_x] == "d":
+			grid[shaft_y + 1][shaft_x] = "."
+			rock_candidates.append(Vector2i(shaft_x, shaft_y))
+
+	for i in range(mini(rock_count, rock_candidates.size())):
+		var rock_index := rng.randi_range(0, rock_candidates.size() - 1)
+		var rock_pos: Vector2i = rock_candidates[rock_index]
+		rock_candidates.remove_at(rock_index)
+		if grid[rock_pos.y][rock_pos.x] == "d":
+			_set_tile(rock_pos, "o")
+
+	# The door is always visible at the far end of the cave.
+	_set_tile(exit_pos, "e")
+	status_text = "Topragi kazarak sekerleri bul ve kapiya ulas!"
 	queue_redraw()
+
+
+func _carve_route(rng: RandomNumberGenerator) -> void:
+	var cursor := player_pos
+	var style := current_level % 6
+	var horizontal_bias := 0.25 + float(style) * 0.10
+
+	while cursor != exit_pos:
+		var move_right := false
+		if cursor.x >= exit_pos.x:
+			move_right = false
+		elif cursor.y >= exit_pos.y:
+			move_right = true
+		else:
+			move_right = rng.randf() < horizontal_bias
+
+		if move_right:
+			cursor.x += 1
+		else:
+			cursor.y += 1
+
+		_set_tile(cursor, ".")
+		# Different levels have different corridor widths.
+		if style == 1 or style == 4:
+			if rng.randf() < 0.48:
+				_set_tile(cursor + Vector2i(0, 1), ".")
+		elif style == 2 or style == 5:
+			if rng.randf() < 0.38:
+				_set_tile(cursor + Vector2i(1, 0), ".")
+
+
+func _carve_side_chambers(rng: RandomNumberGenerator) -> void:
+	var chamber_count := 2 + (current_level % 4)
+	for i in range(chamber_count):
+		var chamber_x := rng.randi_range(2, GRID_WIDTH - 6)
+		var chamber_y := rng.randi_range(2, GRID_HEIGHT - 4)
+		var chamber_width := rng.randi_range(2, 4)
+		var chamber_height := rng.randi_range(1, 2)
+		_carve_rect(chamber_x, chamber_y, chamber_width, chamber_height)
+
 
 func _carve_rect(start_x: int, start_y: int, width: int, height: int) -> void:
 	for y in range(start_y, start_y + height):
@@ -161,22 +237,28 @@ func _carve_rect(start_x: int, start_y: int, width: int, height: int) -> void:
 			if x > 0 and x < GRID_WIDTH - 1 and y > 0 and y < GRID_HEIGHT - 1:
 				grid[y][x] = "."
 
+
 func _set_tile(position: Vector2i, value: String) -> void:
 	if _inside_grid(position):
 		grid[position.y][position.x] = value
 
+
 func _inside_grid(position: Vector2i) -> bool:
 	return position.x >= 0 and position.x < GRID_WIDTH and position.y >= 0 and position.y < GRID_HEIGHT
+
 
 func _try_move(direction: Vector2i) -> void:
 	if game_state != "playing":
 		return
+
 	var target := player_pos + direction
 	if not _inside_grid(target):
 		return
+
 	var tile: String = str(grid[target.y][target.x])
 	if tile == "#":
 		return
+
 	if tile == "o":
 		if direction.y != 0:
 			return
@@ -186,17 +268,15 @@ func _try_move(direction: Vector2i) -> void:
 		grid[target.y][target.x] = "."
 		grid[beyond.y][beyond.x] = "o"
 	elif tile == "d":
+		# Walking into earth digs it away.
 		grid[target.y][target.x] = "."
 	elif tile == "c":
 		grid[target.y][target.x] = "."
 		candies_collected += 1
-		if candies_collected >= candy_total:
-			status_text = "Harika! Cikis artik acik."
-		else:
-			status_text = "Seker bulundu: %d / %d" % [candies_collected, candy_total]
+		status_text = "Seker: %d / %d" % [candies_collected, candy_total]
 	elif tile == "e":
 		if candies_collected < candy_total:
-			status_text = "Cikis kilitli! Once sekerleri topla."
+			status_text = "Kapi kilitli! Once butun sekerleri bul."
 			move_cooldown = 0.18
 			return
 		game_state = "level_complete"
@@ -205,23 +285,43 @@ func _try_move(direction: Vector2i) -> void:
 		move_cooldown = 0.0
 		queue_redraw()
 		return
+
 	player_pos = target
 	move_cooldown = 0.14
 	queue_redraw()
 
+
 func _update_rocks() -> void:
+	# Bottom-to-top ordering lets a falling rock move only one tile per tick.
 	for y in range(GRID_HEIGHT - 2, 0, -1):
 		for x in range(1, GRID_WIDTH - 1):
 			if grid[y][x] != "o":
 				continue
+
 			var below := Vector2i(x, y + 1)
-			if grid[below.y][below.x] != ".":
+			var below_tile: String = str(grid[below.y][below.x])
+
+			if below_tile == ".":
+				if player_pos == below:
+					_lose()
+					return
+				grid[y][x] = "."
+				grid[below.y][below.x] = "o"
 				continue
-			if player_pos == below:
-				_lose()
-				return
-			grid[y][x] = "."
-			grid[below.y][below.x] = "o"
+
+			# Rocks can roll off other rocks or candies into a free diagonal space.
+			if below_tile == "o" or below_tile == "c":
+				for side in [-1, 1]:
+					var side_cell := Vector2i(x + side, y)
+					var diagonal_cell := Vector2i(x + side, y + 1)
+					if grid[side_cell.y][side_cell.x] == "." and grid[diagonal_cell.y][diagonal_cell.x] == ".":
+						if player_pos == diagonal_cell:
+							_lose()
+							return
+						grid[y][x] = "."
+						grid[diagonal_cell.y][diagonal_cell.x] = "o"
+						break
+
 
 func _lose() -> void:
 	game_state = "game_over"
@@ -230,29 +330,44 @@ func _lose() -> void:
 	touch_direction = Vector2i.ZERO
 	queue_redraw()
 
+
 func _restart_level() -> void:
 	_build_level()
+
 
 func _draw() -> void:
 	draw_rect(Rect2(0, 0, VIEW_WIDTH, VIEW_HEIGHT), Color("#151323"))
 	draw_rect(Rect2(0, 0, VIEW_WIDTH, 42), Color("#24213a"))
 	draw_string(ThemeDB.fallback_font, Vector2(18, 28), "PEMBE BALON", HORIZONTAL_ALIGNMENT_LEFT, -1, 19, Color("#ffd8ec"))
-	draw_string(ThemeDB.fallback_font, Vector2(360, 27), "SEKER %d/%d    BOLUM %d" % [candies_collected, candy_total, current_level], HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("#f5e9b8"))
+	draw_string(
+		ThemeDB.fallback_font,
+		Vector2(360, 27),
+		"SEKER %d/%d    BOLUM %d" % [candies_collected, candy_total, current_level],
+		HORIZONTAL_ALIGNMENT_LEFT,
+		-1,
+		15,
+		Color("#f5e9b8")
+	)
+
 	for y in range(GRID_HEIGHT):
 		for x in range(GRID_WIDTH):
 			_draw_tile(x, y, str(grid[y][x]))
+
 	_draw_balloon()
 	_draw_bottom_controls()
 	draw_string(ThemeDB.fallback_font, Vector2(180, 402), "WASD / OK TUSLARI", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#ded9ef"))
-	draw_string(ThemeDB.fallback_font, Vector2(470, 402), "KAYALARA DIKKAT!", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("#f4c7a7"))
+	draw_string(ThemeDB.fallback_font, Vector2(470, 402), "TOPRAGI KAZ!", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("#f4c7a7"))
+
 	if game_state == "game_over":
 		_draw_message("OYUN BITTI", "Tekrar baslamak icin R veya ekrana dokun.")
 	elif game_state == "level_complete":
-		_draw_message("BOLUM TAMAMLANDI!", "Yeni bolum hazirlaniyor...")
+		_draw_message("BOLUM TAMAMLANDI!", "Yeni magara hazirlaniyor...")
+
 
 func _draw_tile(x: int, y: int, tile: String) -> void:
 	var position := Vector2(x * TILE_SIZE, BOARD_TOP + y * TILE_SIZE)
 	var rect := Rect2(position, Vector2(TILE_SIZE, TILE_SIZE))
+
 	match tile:
 		"#":
 			draw_rect(rect, Color("#29283b"))
@@ -274,6 +389,7 @@ func _draw_tile(x: int, y: int, tile: String) -> void:
 		_:
 			draw_rect(rect, Color("#211f32"))
 
+
 func _draw_rock(position: Vector2) -> void:
 	var points := PackedVector2Array([
 		position + Vector2(6, 26), position + Vector2(4, 17),
@@ -285,6 +401,7 @@ func _draw_rock(position: Vector2) -> void:
 	draw_rect(Rect2(position + Vector2(10, 9), Vector2(9, 4)), Color("#c8c9cb"))
 	draw_rect(Rect2(position + Vector2(6, 17), Vector2(5, 5)), Color("#6d7180"))
 	draw_rect(Rect2(position + Vector2(20, 20), Vector2(5, 4)), Color("#626776"))
+
 
 func _draw_candy(position: Vector2) -> void:
 	var center := position + Vector2(16, 16)
@@ -300,6 +417,7 @@ func _draw_candy(position: Vector2) -> void:
 	draw_rect(Rect2(center - Vector2(7, 6), Vector2(14, 12)), Color("#ffd0e3"))
 	draw_rect(Rect2(center - Vector2(4, 5), Vector2(4, 4)), Color("#ffffff"))
 
+
 func _draw_exit(position: Vector2) -> void:
 	var base := position + Vector2(5, 3)
 	var door_color := Color("#8b72a8") if candies_collected < candy_total else Color("#69c98b")
@@ -308,8 +426,12 @@ func _draw_exit(position: Vector2) -> void:
 	draw_rect(Rect2(base + Vector2(7, 11), Vector2(8, 17)), Color("#514260"))
 	draw_circle(base + Vector2(17, 19), 2, Color("#ffe59a"))
 
+
 func _draw_balloon() -> void:
-	var center := Vector2(player_pos.x * TILE_SIZE + TILE_SIZE / 2, BOARD_TOP + player_pos.y * TILE_SIZE + TILE_SIZE / 2)
+	var center := Vector2(
+		player_pos.x * TILE_SIZE + TILE_SIZE / 2,
+		BOARD_TOP + player_pos.y * TILE_SIZE + TILE_SIZE / 2
+	)
 	draw_line(center + Vector2(0, 10), center + Vector2(2, 21), Color("#ffe6f1"), 1.5)
 	draw_colored_polygon(PackedVector2Array([
 		center + Vector2(-3, 10), center + Vector2(3, 10), center + Vector2(0, 15)
@@ -320,6 +442,7 @@ func _draw_balloon() -> void:
 	draw_circle(center + Vector2(4, 1), 1.5, Color("#48253c"))
 	draw_line(center + Vector2(-3, 6), center + Vector2(3, 6), Color("#9c315e"), 1.2)
 
+
 func _draw_bottom_controls() -> void:
 	draw_rect(Rect2(0, BOARD_BOTTOM, VIEW_WIDTH, VIEW_HEIGHT - BOARD_BOTTOM), Color("#24213a"))
 	draw_rect(Rect2(0, BOARD_BOTTOM, VIEW_WIDTH, 2), Color("#615776"))
@@ -328,10 +451,12 @@ func _draw_bottom_controls() -> void:
 	_draw_control_button(Rect2(80, 393, 40, 24), "v")
 	_draw_control_button(Rect2(122, 393, 40, 24), ">")
 
+
 func _draw_control_button(rect: Rect2, label: String) -> void:
 	draw_rect(rect, Color("#4a4563"))
 	draw_rect(Rect2(rect.position + Vector2(2, 2), rect.size - Vector2(4, 4)), Color("#706887"))
 	draw_string(ThemeDB.fallback_font, rect.position + Vector2(14, 18), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("#fff1fb"))
+
 
 func _draw_message(title: String, subtitle: String) -> void:
 	draw_rect(Rect2(70, 142, 500, 116), Color(0.08, 0.06, 0.14, 0.94))
