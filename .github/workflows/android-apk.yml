@@ -79,19 +79,13 @@ jobs:
             adb shell monkey -p com.usuuszyhshsh.pembebalon -c android.intent.category.LAUNCHER 1
             sleep 5
             adb shell pidof com.usuuszyhshsh.pembebalon > build/android-app-pid.txt
-            if [ ! -s build/android-app-pid.txt ]; then
-              adb logcat -d -v time > build/android-emulator-logcat.txt
-              cat build/android-emulator-logcat.txt
-              exit 1
-            fi
+            grep -q . build/android-app-pid.txt || { adb logcat -d -v time > build/android-emulator-logcat.txt; cat build/android-emulator-logcat.txt; exit 1; }
             adb shell dumpsys window > build/android-window-state.txt
             grep -F 'com.usuuszyhshsh.pembebalon' build/android-window-state.txt
             adb exec-out screencap -p > build/android-emulator-screen.png
             test -s build/android-emulator-screen.png
             adb logcat -d -v time > build/android-emulator-logcat.txt
-            if grep -E 'FATAL EXCEPTION|Fatal signal|SCRIPT ERROR|Parse Error' build/android-emulator-logcat.txt; then
-              exit 1
-            fi
+            ! grep -E 'FATAL EXCEPTION|Fatal signal|SCRIPT ERROR|Parse Error' build/android-emulator-logcat.txt
       - name: Upload Android launch diagnostics
         if: always()
         uses: actions/upload-artifact@v4
