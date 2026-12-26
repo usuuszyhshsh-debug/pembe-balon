@@ -8,10 +8,10 @@ const BOARD_BOTTOM := BOARD_TOP + GRID_HEIGHT * TILE_SIZE
 const VIEW_WIDTH := 640
 const VIEW_HEIGHT := 424
 
-# Every level uses the same high difficulty and fastest rock-fall interval.
+# Every level uses the same high difficulty and slower rock-fall interval.
 const LEVEL_CANDY_COUNT := 15
 const LEVEL_EXTRA_ROCK_COUNT := 28
-const ROCK_GRAVITY_INTERVAL := 0.16
+const ROCK_GRAVITY_INTERVAL := 0.8
 const ROCK_WARNING_SECONDS := 1.8
 
 var grid: Array = []
