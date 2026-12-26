@@ -8,6 +8,12 @@ const BOARD_BOTTOM := BOARD_TOP + GRID_HEIGHT * TILE_SIZE
 const VIEW_WIDTH := 640
 const VIEW_HEIGHT := 424
 
+# Every level uses the same high difficulty and fastest rock-fall interval.
+const LEVEL_CANDY_COUNT := 15
+const LEVEL_EXTRA_ROCK_COUNT := 28
+const ROCK_GRAVITY_INTERVAL := 0.16
+const ROCK_WARNING_SECONDS := 0.5
+
 var grid: Array = []
 var candy_positions: Array[Vector2i] = []
 var rock_positions: Array[Vector2i] = []
@@ -61,7 +67,7 @@ func _process(delta: float) -> void:
 
 	move_cooldown = maxf(0.0, move_cooldown - delta)
 	gravity_timer += delta
-	var gravity_interval := maxf(0.16, 0.42 - float(current_level - 1) * 0.006)
+	var gravity_interval := _rock_gravity_interval()
 	if gravity_timer >= gravity_interval:
 		gravity_timer = 0.0
 		_update_rocks()
@@ -202,7 +208,7 @@ func _build_level() -> void:
 			):
 				candidates.append(p)
 
-	candy_total = mini(8 + int(floor(float(current_level - 1) / 2.0)), 15)
+	candy_total = LEVEL_CANDY_COUNT
 	while candy_positions.size() < candy_total and not candidates.is_empty():
 		var index := rng.randi_range(0, candidates.size() - 1)
 		var candy_pos: Vector2i = candidates[index]
@@ -248,7 +254,7 @@ func _build_level() -> void:
 		if safe_path.has(candidate + Vector2i.DOWN):
 			rock_candidates.remove_at(i)
 
-	var desired_extra_rocks := mini(26 + current_level * 2, 48)
+	var desired_extra_rocks := LEVEL_EXTRA_ROCK_COUNT
 	var placed_extra_rocks := 0
 	while placed_extra_rocks < desired_extra_rocks and not rock_candidates.is_empty():
 		var index := rng.randi_range(0, rock_candidates.size() - 1)
@@ -262,7 +268,7 @@ func _build_level() -> void:
 		else:
 			rock_positions.erase(candidate)
 
-	assert(placed_extra_rocks >= 20, "The level did not generate enough extra rocks.")
+	assert(placed_extra_rocks == LEVEL_EXTRA_ROCK_COUNT, "Every level must contain the same fixed number of extra rocks.")
 	assert(rock_positions.size() >= candy_positions.size(), "Every candy must be covered by a rock.")
 	for candy_pos in candy_positions:
 		assert(rock_positions.has(candy_pos + Vector2i.UP), "A candy is missing its overhead rock.")
@@ -408,6 +414,14 @@ func _try_move(direction: Vector2i) -> void:
 	queue_redraw()
 
 
+func _rock_gravity_interval() -> float:
+	return ROCK_GRAVITY_INTERVAL
+
+
+func _rock_warning_duration() -> float:
+	return ROCK_WARNING_SECONDS
+
+
 
 func _update_rocks() -> void:
 	# Rocks fall only into cells the player has already dug out.
@@ -423,7 +437,7 @@ func _update_rocks() -> void:
 
 		if player_pos == below:
 			if not rock_warning_timers.has(rock):
-				rock_warning_timers[rock] = maxf(0.5, 0.95 - float(current_level - 1) * 0.01)
+				rock_warning_timers[rock] = _rock_warning_duration()
 			continue
 
 		rock_warning_timers.erase(rock)
@@ -431,7 +445,7 @@ func _update_rocks() -> void:
 
 
 func _update_rock_warnings(delta: float) -> void:
-	# The escape warning gets shorter as levels become harder.
+	# The same warning duration applies on every level.
 	for warning_position in rock_warning_timers.keys():
 		var rock: Vector2i = warning_position
 		if player_pos != rock + Vector2i.DOWN:

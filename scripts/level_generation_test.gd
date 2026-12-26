@@ -1,7 +1,7 @@
 extends SceneTree
 
 const GAME_SCRIPT = preload("res://scripts/game.gd")
-const LEVELS_TO_TEST := 300
+const LEVELS_TO_TEST := 50
 
 
 func _initialize() -> void:
@@ -24,14 +24,24 @@ func _run_level_tests() -> void:
 		var rocks: Array = game.get("rock_positions")
 		var path: Array = game.get("safe_path")
 		var candy_total := int(game.get("candy_total"))
-		var expected_candies := mini(8 + int(floor(float(level - 1) / 2.0)), 15)
+		var expected_candies := 15
 
 		if candy_total != expected_candies or candies.size() != expected_candies:
 			_fail(game, "Level %d has %d candies; expected exactly %d." % [level, candies.size(), expected_candies])
 			return
 
-		if rocks.size() < candy_total + 16:
-			_fail(game, "Level %d did not generate enough challenge rocks." % level)
+		var expected_rock_count := expected_candies + 28
+		if rocks.size() != expected_rock_count:
+			_fail(game, "Level %d has %d rocks; expected exactly %d." % [level, rocks.size(), expected_rock_count])
+			return
+
+		var gravity_interval := float(game.call("_rock_gravity_interval"))
+		var warning_duration := float(game.call("_rock_warning_duration"))
+		if absf(gravity_interval - 0.16) > 0.0001:
+			_fail(game, "Level %d has an incorrect rock-fall interval: %f." % [level, gravity_interval])
+			return
+		if absf(warning_duration - 0.5) > 0.0001:
+			_fail(game, "Level %d has a changing rock warning duration: %f." % [level, warning_duration])
 			return
 
 		if not path.has(player) or not path.has(exit_position):

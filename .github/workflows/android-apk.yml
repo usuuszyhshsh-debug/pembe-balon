@@ -52,7 +52,7 @@ jobs:
           godot --headless --editor --path . --quit
           godot --headless --path . --quit-after 5
 
-      - name: Test 1000 generated levels and gameplay rules
+      - name: Test 50 levels and fixed difficulty/gameplay rules
         run: godot --headless --path . --script res://scripts/level_generation_test.gd
       - name: Export Android APK
         run: |
