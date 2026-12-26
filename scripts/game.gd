@@ -173,7 +173,7 @@ func _build_level() -> void:
 
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(current_level) * 7919 + 104729
-	safe_path = _make_safe_path(rng)
+	safe_path = _make_safe_path()
 
 	var candidates: Array[Vector2i] = []
 	# Put candies one step beside the protected route. Their covering rocks
@@ -200,16 +200,17 @@ func _build_level() -> void:
 				candidates.append(p)
 
 	candy_total = mini(5 + int(floor(float(current_level - 1) / 3.0)), 10)
-	for i in range(mini(candy_total, candidates.size())):
+	while candy_positions.size() < candy_total and not candidates.is_empty():
 		var index := rng.randi_range(0, candidates.size() - 1)
 		var candy_pos: Vector2i = candidates[index]
-		candy_positions.append(candy_pos)
+		candidates.remove_at(index)
 		var cover_rock := candy_pos + Vector2i.UP
+		if rock_positions.has(cover_rock) or candy_positions.has(cover_rock):
+			continue
+		candy_positions.append(candy_pos)
 		rock_positions.append(cover_rock)
-		candidates.erase(candy_pos)
-		# Reserve the rock cell and the candy's lower cell against overlap.
-		candidates.erase(cover_rock)
-		candidates.erase(candy_pos + Vector2i.DOWN)
+
+	assert(candy_positions.size() == candy_total, "The level must contain all required candies.")
 
 	# Add extra rocks for difficulty, but never place them on the guaranteed
 	# route or on a candy's access cell. This prevents randomly sealed levels.
@@ -227,6 +228,13 @@ func _build_level() -> void:
 			):
 				rock_candidates.append(p)
 
+	# Do not place rocks above the guaranteed route; they could fall onto it
+	# after the player digs the floor and block the only intended passage.
+	for i in range(rock_candidates.size() - 1, -1, -1):
+		var candidate: Vector2i = rock_candidates[i]
+		if safe_path.has(candidate + Vector2i.DOWN):
+			rock_candidates.remove_at(i)
+
 	var extra_rock_count := mini(10 + current_level, 24)
 	for i in range(mini(extra_rock_count, rock_candidates.size())):
 		var index := rng.randi_range(0, rock_candidates.size() - 1)
@@ -243,30 +251,29 @@ func _build_level() -> void:
 
 
 
-func _make_safe_path(rng: RandomNumberGenerator) -> Array[Vector2i]:
+func _make_safe_path() -> Array[Vector2i]:
 	var path: Array[Vector2i] = [player_pos]
 	var cursor := player_pos
-	var horizontal_bias := 0.35 + float(current_level % 5) * 0.08
 
-	while cursor != exit_pos:
-		var can_move_x := cursor.x != exit_pos.x
-		var can_move_y := cursor.y != exit_pos.y
-		var move_x := false
-		if can_move_x and can_move_y:
-			move_x = rng.randf() < horizontal_bias
-		elif can_move_x:
-			move_x = true
+	# A guaranteed route goes from the spawn to a varied middle row,
+	# crosses the cave, then reaches the exit. All of these cells remain soil.
+	var middle_row := 3 + (current_level % 4)
+	if player_pos.y > exit_pos.y:
+		middle_row = 6 - (current_level % 4)
 
-		if move_x:
-			cursor.x += 1 if exit_pos.x > cursor.x else -1
-		else:
-			cursor.y += 1 if exit_pos.y > cursor.y else -1
+	while cursor.y != middle_row:
+		cursor.y += 1 if middle_row > cursor.y else -1
+		path.append(cursor)
 
-		if not path.has(cursor):
-			path.append(cursor)
+	while cursor.x != exit_pos.x:
+		cursor.x += 1 if exit_pos.x > cursor.x else -1
+		path.append(cursor)
+
+	while cursor.y != exit_pos.y:
+		cursor.y += 1 if exit_pos.y > cursor.y else -1
+		path.append(cursor)
 
 	return path
-
 
 func _is_reachable_without_pushing(start: Vector2i, target: Vector2i) -> bool:
 	var frontier: Array[Vector2i] = [start]
