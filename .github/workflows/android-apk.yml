@@ -77,7 +77,7 @@ jobs:
             adb install -r build/pembe-balon.apk
             adb shell am force-stop com.usuuszyhshsh.pembebalon
             adb shell monkey -p com.usuuszyhshsh.pembebalon -c android.intent.category.LAUNCHER 1
-            sleep 5
+            sleep 12
             adb shell pidof com.usuuszyhshsh.pembebalon > build/android-app-pid.txt
             grep -q . build/android-app-pid.txt || { adb logcat -d -v time > build/android-emulator-logcat.txt; cat build/android-emulator-logcat.txt; exit 1; }
             adb shell dumpsys window > build/android-window-state.txt
