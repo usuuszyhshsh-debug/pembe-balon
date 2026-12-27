@@ -10,7 +10,11 @@ const VIEW_HEIGHT := 424
 
 # Every level uses the same high difficulty and slower rock-fall interval.
 const LEVEL_CANDY_COUNT := 15
-const LEVEL_EXTRA_ROCK_COUNT := 28
+# Keep early levels lighter, then add one extra rock every four levels.
+# The cap prevents difficulty from growing without limit.
+const LEVEL_BASE_EXTRA_ROCK_COUNT := 7
+const LEVEL_MAX_EXTRA_ROCK_COUNT := 15
+const LEVEL_ROCK_STEP_INTERVAL := 4
 const ROCK_GRAVITY_INTERVAL := 0.8
 const ROCK_WARNING_SECONDS := 1.8
 
@@ -254,7 +258,7 @@ func _build_level() -> void:
 		if safe_path.has(candidate + Vector2i.DOWN):
 			rock_candidates.remove_at(i)
 
-	var desired_extra_rocks := LEVEL_EXTRA_ROCK_COUNT
+	var desired_extra_rocks := _extra_rock_count_for_level(current_level)
 	var placed_extra_rocks := 0
 	while placed_extra_rocks < desired_extra_rocks and not rock_candidates.is_empty():
 		var index := rng.randi_range(0, rock_candidates.size() - 1)
@@ -268,7 +272,8 @@ func _build_level() -> void:
 		else:
 			rock_positions.erase(candidate)
 
-	assert(placed_extra_rocks == LEVEL_EXTRA_ROCK_COUNT, "Every level must contain the same fixed number of extra rocks.")
+	assert(placed_extra_rocks == desired_extra_rocks, "Every planned extra rock must be placed without blocking targets.")
+	assert(rock_positions.size() == candy_positions.size() + desired_extra_rocks, "The rock count must match this level's difficulty.")
 	assert(rock_positions.size() >= candy_positions.size(), "Every candy must be covered by a rock.")
 	for candy_pos in candy_positions:
 		assert(rock_positions.has(candy_pos + Vector2i.UP), "A candy is missing its overhead rock.")
@@ -420,6 +425,11 @@ func _rock_gravity_interval() -> float:
 
 func _rock_warning_duration() -> float:
 	return ROCK_WARNING_SECONDS
+
+
+func _extra_rock_count_for_level(level: int) -> int:
+	var level_steps := floori(float(maxi(level - 1, 0)) / float(LEVEL_ROCK_STEP_INTERVAL))
+	return mini(LEVEL_MAX_EXTRA_ROCK_COUNT, LEVEL_BASE_EXTRA_ROCK_COUNT + level_steps)
 
 
 
